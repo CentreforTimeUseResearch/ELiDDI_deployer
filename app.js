@@ -16,6 +16,19 @@ import {
   setServerAccounts,
 } from './serverAccounts.js';
 import {
+  DAY_RESTRICTION_BLOCKED,
+  DAY_RESTRICTION_MODES,
+  DEFAULT_WINDOW_HOURS,
+  collectDayRestrictionProblems,
+  collectDayRestrictionWarnings,
+  getDayRestrictionMode,
+  isDayRestrictionError,
+  setCutoffDate,
+  setDayRestrictionMode,
+  setFixedDay,
+  setWindowHours,
+} from './dayRestriction.js';
+import {
   VALIDATION_LEVELS,
   VALIDATION_RULES,
   getValidationLevel,
@@ -106,8 +119,25 @@ function onChange() {
   pushHistorySnapshotDebounced();
 }
 
+// the schema's errors, plus what it cannot say (a date must be a real day)
 function currentValidationErrors() {
-  return state.schema ? validateConfig(state.schema, state.config) : [];
+  const fromSchema = state.schema ? validateConfig(state.schema, state.config) : [];
+  return [...fromSchema, ...collectDayRestrictionProblems(state.config)];
+}
+
+// An invalid day restriction stops an export (Save, Deploy) rather than asking:
+// the study would not behave as the researcher meant. Works without the schema,
+// which still catches missing dates and impossible ones.
+function dayRestrictionIsInvalid() {
+  const config = state.config;
+  const mode = getDayRestrictionMode(config);
+  const found = currentValidationErrors().some(isDayRestrictionError);
+  if (found) return true;
+  if (mode === 'fixed') {
+    const days = config.general.day_restriction.fixed_days ?? [];
+    return days.length !== 2 || days.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d)) || days[0] === days[1];
+  }
+  return false;
 }
 
 function updateValidation() {
@@ -126,7 +156,11 @@ function updateAccountsDeployWarning() {
 
 // advisory only: unlike schema errors these do not make the config invalid
 function renderHtmlWarnings() {
-  const warnings = [...collectHtmlWarnings(state.config), ...collectAccountsWarnings(state.config)];
+  const warnings = [
+    ...collectHtmlWarnings(state.config),
+    ...collectAccountsWarnings(state.config),
+    ...collectDayRestrictionWarnings(state.config),
+  ];
   if (warnings.length === 0) return;
   validationEl.append(
     h('p', { class: 'warning' }, `${warnings.length} warning${warnings.length === 1 ? '' : 's'}:`),
@@ -191,6 +225,65 @@ function renderActivePanel() {
 
 // ---- General tab ----
 
+// Limits which days a Respondent can fill in (ELiDDI epic #294). Mode "any" writes
+// nothing, so a config that predates this is unchanged.
+function renderDayRestriction(g) {
+  const mode = getDayRestrictionMode(state.config);
+  const restriction = g.day_restriction;
+  const rerender = () => {
+    onChange();
+    renderActivePanel(); // shows the fields that belong to the new mode
+  };
+  return h('fieldset', {}, [
+    h('legend', {}, 'Day restriction'),
+    selectField(
+      'Which days can a Respondent fill in?',
+      mode,
+      DAY_RESTRICTION_MODES,
+      (v) => {
+        setDayRestrictionMode(g, v);
+        rerender();
+      },
+      {
+        hint: 'ELiDDI-specific extension. No limit is the default. Any limit turns the no-JavaScript HTML form off, because a plain form cannot limit which days are filled in.',
+      }
+    ),
+    mode === 'weekday_weekend'
+      ? h('div', {}, [
+          h(
+            'p',
+            { class: 'hint' },
+            'A Respondent fills in one weekday and one weekend day. Once one is complete, only the other kind is open. A day that is started but not completed is deleted from their device when it falls out of the window.'
+          ),
+          numberField('Window (hours)', restriction.window_hours, (v) => (setWindowHours(g, v), onChange()), {
+            step: 24,
+            hint: `How far back a day stays open: today plus this many hours of earlier days. A multiple of 24, at least 24. Empty means ${DEFAULT_WINDOW_HOURS} (today, yesterday and the day before).`,
+          }),
+          textField('Last day (optional)', restriction.cutoff_date, (v) => (setCutoffDate(g, v), onChange()), {
+            type: 'date',
+            hint: 'The latest day that can be filled in. Empty means no last day.',
+          }),
+        ])
+      : null,
+    mode === 'fixed'
+      ? h('div', {}, [
+          h(
+            'p',
+            { class: 'hint' },
+            'Exactly two days, the same for every Respondent, in either order. There is no window and nothing is deleted. A day that has not arrived yet cannot be filled in.'
+          ),
+          textField('First day', restriction.fixed_days?.[0], (v) => (setFixedDay(g, 0, v), onChange()), {
+            type: 'date',
+          }),
+          textField('Second day', restriction.fixed_days?.[1], (v) => (setFixedDay(g, 1, v), onChange()), {
+            type: 'date',
+            hint: 'Must be a different day from the first.',
+          }),
+        ])
+      : null,
+  ]);
+}
+
 function renderGeneralTab() {
   const g = state.config.general;
   const wrapper = h('div', { class: 'panel' });
@@ -252,6 +345,8 @@ function renderGeneralTab() {
         : null,
     ])
   );
+
+  wrapper.append(renderDayRestriction(g));
 
   wrapper.append(
     h('fieldset', {}, [
@@ -579,6 +674,10 @@ function downloadText(text, filename) {
 }
 
 async function saveFile() {
+  if (dayRestrictionIsInvalid()) {
+    alert(DAY_RESTRICTION_BLOCKED);
+    return;
+  }
   const text = `${JSON.stringify(state.config, null, 2)}\n`;
 
   if (state.fileHandle) {
@@ -650,6 +749,11 @@ async function deployToELiDDI() {
   const token = document.getElementById('deploy-token').value.trim();
   if (!token) {
     setDeployStatus('Enter a GitHub personal access token first.', 'invalid');
+    return;
+  }
+
+  if (dayRestrictionIsInvalid()) {
+    setDeployStatus(DAY_RESTRICTION_BLOCKED, 'invalid');
     return;
   }
 
