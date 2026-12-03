@@ -1,6 +1,7 @@
 // Minimal draft-07 validator covering only the keywords config/config.schema.json
 // actually uses (type, required, properties, items/additionalItems, enum, pattern,
-// minLength, minItems, dependencies, $ref, allOf, const, if/then/else). Not a general-purpose JSON
+// minLength, minItems, maxItems, uniqueItems, minimum, multipleOf,
+// additionalProperties: false, dependencies, $ref, allOf, not, anyOf, const, if/then/else). Not a general-purpose JSON
 // Schema engine - deliberately scoped to this one schema so the editor has no
 // runtime dependency on a library like ajv.
 export function validateConfig(schema, data) {
@@ -39,8 +40,19 @@ function validateNode(schema, data, path, root, errors) {
     return;
   }
   if (schema.allOf) {
+    // not a dead end: the node's own keywords (properties, required ...) still apply
     schema.allOf.forEach((sub) => validateNode(sub, data, path, root, errors));
-    return;
+  }
+  if (schema.anyOf) {
+    // matches when at least one alternative has no errors; says nothing about which
+    const matches = schema.anyOf.some((sub) => {
+      const probe = [];
+      validateNode(sub, data, path, root, probe);
+      return probe.length === 0;
+    });
+    if (!matches && data !== undefined) {
+      errors.push({ path: path || '/', message: 'must match at least one of the allowed shapes' });
+    }
   }
 
   if (data === undefined) {
@@ -56,6 +68,16 @@ function validateNode(schema, data, path, root, errors) {
     validateNode(schema.if, data, path, root, probe);
     const branch = probe.length === 0 ? schema.then : schema.else;
     if (branch) validateNode(branch, data, path, root, errors);
+  }
+
+  // not: the data must NOT match the sub-schema (the schema uses it to forbid
+  // fields that belong to another mode)
+  if (schema.not) {
+    const probe = [];
+    validateNode(schema.not, data, path, root, probe);
+    if (probe.length === 0) {
+      errors.push({ path: path || '/', message: 'is not allowed with these settings' });
+    }
   }
 
   if (schema.const !== undefined && data !== schema.const) {
@@ -83,6 +105,25 @@ function validateNode(schema, data, path, root, errors) {
     errors.push({ path: path || '/', message: `must have at least ${schema.minItems} items` });
   }
 
+  if (schema.maxItems !== undefined && Array.isArray(data) && data.length > schema.maxItems) {
+    errors.push({ path: path || '/', message: `must have at most ${schema.maxItems} items` });
+  }
+
+  if (schema.uniqueItems && Array.isArray(data)) {
+    const seen = new Set(data.map((item) => JSON.stringify(item)));
+    if (seen.size !== data.length) {
+      errors.push({ path: path || '/', message: 'must not repeat an item' });
+    }
+  }
+
+  if (schema.minimum !== undefined && typeof data === 'number' && data < schema.minimum) {
+    errors.push({ path: path || '/', message: `must be at least ${schema.minimum}` });
+  }
+
+  if (schema.multipleOf !== undefined && typeof data === 'number' && data % schema.multipleOf !== 0) {
+    errors.push({ path: path || '/', message: `must be a multiple of ${schema.multipleOf}` });
+  }
+
   if (schema.required && typeof data === 'object' && !Array.isArray(data)) {
     for (const key of schema.required) {
       if (!Object.prototype.hasOwnProperty.call(data, key)) {
@@ -99,6 +140,14 @@ function validateNode(schema, data, path, root, errors) {
             errors.push({ path: path || '/', message: `'${key}' is present, so '${dep}' must be too` });
           }
         }
+      }
+    }
+  }
+
+  if (schema.additionalProperties === false && schema.properties && checkType('object', data)) {
+    for (const key of Object.keys(data)) {
+      if (!Object.prototype.hasOwnProperty.call(schema.properties, key)) {
+        errors.push({ path: `${path}/${key}`, message: 'is not allowed here' });
       }
     }
   }

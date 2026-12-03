@@ -66,3 +66,52 @@ test('if/then/else applies else when the condition does not match', () => {
   assert.deepEqual(validateConfig(s, 2), []);
   assert.deepEqual(validateConfig(s, 'x'), [{ path: '/', message: 'must be of type number' }]);
 });
+
+// keywords added for general.day_restriction (ELiDDI epic #294)
+test('maxItems and uniqueItems', () => {
+  const s = { type: 'array', maxItems: 2, uniqueItems: true };
+  assert.deepEqual(validateConfig(s, ['a', 'b']), []);
+  assert.deepEqual(validateConfig(s, ['a', 'b', 'c']), [{ path: '/', message: 'must have at most 2 items' }]);
+  assert.deepEqual(validateConfig(s, ['a', 'a']), [{ path: '/', message: 'must not repeat an item' }]);
+});
+
+test('minimum and multipleOf', () => {
+  const s = { type: 'integer', minimum: 24, multipleOf: 24 };
+  assert.deepEqual(validateConfig(s, 48), []);
+  assert.deepEqual(validateConfig(s, 0), [{ path: '/', message: 'must be at least 24' }]);
+  assert.deepEqual(validateConfig(s, 36), [{ path: '/', message: 'must be a multiple of 24' }]);
+  assert.deepEqual(validateConfig(s, 48.5), [{ path: '/', message: 'must be of type integer' }]);
+});
+
+test('additionalProperties: false names the property that is not allowed', () => {
+  const s = { type: 'object', properties: { a: { type: 'string' } }, additionalProperties: false };
+  assert.deepEqual(validateConfig(s, { a: 'x' }), []);
+  assert.deepEqual(validateConfig(s, { a: 'x', b: 1 }), [{ path: '/b', message: 'is not allowed here' }]);
+});
+
+test('not rejects data that matches, and anyOf matches when any alternative does', () => {
+  const s = { type: 'object', not: { anyOf: [{ required: ['a'] }, { required: ['b'] }] } };
+  assert.deepEqual(validateConfig(s, {}), []);
+  assert.deepEqual(validateConfig(s, { c: 1 }), []);
+  assert.deepEqual(validateConfig(s, { a: 1 }), [{ path: '/', message: 'is not allowed with these settings' }]);
+  assert.deepEqual(validateConfig(s, { b: 1 }), [{ path: '/', message: 'is not allowed with these settings' }]);
+});
+
+test('anyOf on its own reports when nothing matches', () => {
+  const s = { anyOf: [{ type: 'string' }, { type: 'number' }] };
+  assert.deepEqual(validateConfig(s, 'x'), []);
+  assert.deepEqual(validateConfig(s, 3), []);
+  assert.equal(validateConfig(s, true).length, 1);
+});
+
+test('allOf does not stop the node own keywords from applying', () => {
+  const s = {
+    type: 'object',
+    required: ['mode'],
+    properties: { mode: { type: 'string' } },
+    allOf: [{ properties: { mode: { enum: ['a', 'b'] } } }],
+  };
+  assert.deepEqual(validateConfig(s, { mode: 'a' }), []);
+  assert.deepEqual(validateConfig(s, {}), [{ path: '/mode', message: 'is required' }]);
+  assert.equal(validateConfig(s, { mode: 'c' }).length, 1);
+});

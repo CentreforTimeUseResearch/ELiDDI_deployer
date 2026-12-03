@@ -14,6 +14,8 @@ The token is entered at runtime and used only for that one request - it is never
 
 ### Server accounts
 
+The General tab's **Day restriction** box limits which days a Respondent can fill in (`general.day_restriction`): one weekday and one weekend day within a window (with an optional last day), or two fixed dates. "No limit" writes nothing, so existing configs are unchanged. Any limit turns the no-JavaScript HTML form off. An invalid combination (missing, repeated or impossible dates, a window that is not a multiple of 24) is listed under Validation and stops Save and Deploy.
+
 The General tab's **Server accounts** box turns on login and cross-device sync for the study (`general.server_accounts` and `general.backend_url`). Deploying only publishes the diary: you must have a correctly configured ELiDDI backend at that address ([ELiDDI_backend](https://github.com/CentreforTimeUseResearch/ELiDDI_backend)), which the deployer neither sets up nor checks. With the box on, a notice beside the Deploy button says so and Deploy asks you to confirm.
 
 ## Running it locally
