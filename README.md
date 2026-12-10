@@ -18,6 +18,10 @@ The General tab's **Day restriction** box limits which days a Respondent can fil
 
 The General tab's **Server accounts** box turns on login and cross-device sync for the study (`general.server_accounts` and `general.backend_url`). Deploying only publishes the diary: you must have a correctly configured ELiDDI backend at that address ([ELiDDI_backend](https://github.com/CentreforTimeUseResearch/ELiDDI_backend)), which the deployer neither sets up nor checks. With the box on, a notice beside the Deploy button says so and Deploy asks you to confirm.
 
+### Link to a no-JavaScript version
+
+The General tab's **Link to a no-JavaScript version** box (`general.accessibility.generateHtmlFallback`) adds a link, on the diary page, to a simpler version for Respondents who cannot use JavaScript. That version is served by your ELiDDI backend, so ticking the box shows the **Backend URL** box and the schema check requires it; with no backend there is no no-JavaScript version. The link is left out when server accounts or a day restriction is on.
+
 ## Running it locally
 
 Live schema validation needs the page served over HTTP (`fetch()` of a local file, and of the schema from GitHub,
