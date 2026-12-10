@@ -29,6 +29,12 @@ import {
   setWindowHours,
 } from './dayRestriction.js';
 import {
+  collectHtmlFallbackWarnings,
+  isHtmlFallbackOn,
+  needsBackendUrl,
+  setHtmlFallback,
+} from './htmlFallback.js';
+import {
   VALIDATION_LEVELS,
   VALIDATION_RULES,
   getValidationLevel,
@@ -160,6 +166,7 @@ function renderHtmlWarnings() {
     ...collectHtmlWarnings(state.config),
     ...collectAccountsWarnings(state.config),
     ...collectDayRestrictionWarnings(state.config),
+    ...collectHtmlFallbackWarnings(state.config),
   ];
   if (warnings.length === 0) return;
   validationEl.append(
@@ -336,11 +343,11 @@ function renderGeneralTab() {
           hint: 'ELiDDI-specific extension. A Respondent can start a diary on one device and finish it on another, with the diary kept on an ELiDDI backend server. Off by default: the diary then lives only in the Respondent’s browser. You must have a correctly configured backend; see the ELiDDI_backend repository.',
         }
       ),
-      isServerAccountsOn(state.config)
+      needsBackendUrl(state.config)
         ? textField('Backend URL', g.backend_url, (v) => ((g.backend_url = v.trim()), onChange()), {
             type: 'url',
             placeholder: 'https://diary.example.org',
-            hint: 'Base address of the backend, starting with https:// (a path is allowed, a trailing slash does not matter).',
+            hint: 'Base address of your ELiDDI backend, starting with https:// (a path is allowed, a trailing slash does not matter). Needed for server accounts and for the HTML fallback.',
           })
         : null,
     ])
@@ -352,11 +359,15 @@ function renderGeneralTab() {
     h('fieldset', {}, [
       h('legend', {}, 'Accessibility'),
       checkboxField(
-        'Generate HTML fallback (progressive enhancement)',
-        g.accessibility?.generateHtmlFallback,
-        (v) => ((g.accessibility.generateHtmlFallback = v), onChange()),
+        'Link to a no-JavaScript version (HTML fallback)',
+        isHtmlFallbackOn(state.config),
+        (v) => {
+          setHtmlFallback(g, v);
+          onChange();
+          renderActivePanel(); // shows or hides the backend URL
+        },
         {
-          hint: 'Generates the full no-JS diary form at build time. Off by default to skip the extra HTML when progressive enhancement isn’t a priority - the JS layer works either way.',
+          hint: 'Adds a link to a simpler version of the diary for Respondents who cannot use JavaScript. That version is served by your ELiDDI backend, so this needs a Backend URL (it appears when you tick this). With no backend there is no no-JavaScript version. Off by default; the JavaScript diary works either way. The link is left out when server accounts or a day restriction is on.',
         }
       ),
       checkboxField(
