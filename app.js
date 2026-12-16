@@ -15,6 +15,7 @@ import {
   isServerAccountsOn,
   setServerAccounts,
 } from './serverAccounts.js';
+import { collectQuestionnaireWarnings, getQuestionnaireUrl, setQuestionnaireUrl } from './questionnaire.js';
 import {
   DAY_RESTRICTION_BLOCKED,
   DAY_RESTRICTION_MODES,
@@ -165,6 +166,7 @@ function renderHtmlWarnings() {
   const warnings = [
     ...collectHtmlWarnings(state.config),
     ...collectAccountsWarnings(state.config),
+    ...collectQuestionnaireWarnings(state.config),
     ...collectDayRestrictionWarnings(state.config),
     ...collectHtmlFallbackWarnings(state.config),
   ];
@@ -350,6 +352,11 @@ function renderGeneralTab() {
             hint: 'Base address of your ELiDDI backend, starting with https:// (a path is allowed, a trailing slash does not matter). Needed for server accounts and for the HTML fallback.',
           })
         : null,
+      textField('Questionnaire URL', getQuestionnaireUrl(state.config), (v) => (setQuestionnaireUrl(g, v), onChange()), {
+        type: 'url',
+        placeholder: 'https://your-organisation.github.io/ELiDDI_questionnaire/',
+        hint: 'Optional. The address of this study’s questionnaire (the ELiDDI_questionnaire app). Respondents log in to the diary first; until they have submitted the questionnaire the diary shows a button that takes them to it, and they come back to the diary afterwards. Needs server accounts and a Backend URL, because the diary and the questionnaire share the backend. Leave empty for a study with no questionnaire.',
+      }),
     ])
   );
 
