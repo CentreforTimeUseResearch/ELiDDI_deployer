@@ -20,6 +20,17 @@ The General tab's **Server accounts** box turns on login and cross-device sync f
 
 The **Questionnaire URL** box under it (`general.questionnaire.url`) is for a study with a questionnaire, the separate [ELiDDI_questionnaire](https://github.com/CentreforTimeUseResearch/ELiDDI_questionnaire) app that shares the backend and the login with the diary ([ADR 0012](https://github.com/CentreforTimeUseResearch/ELiDDI/blob/main/docs/adr/0012-questionnaire-is-a-separate-app-sharing-the-backend.md)). Enter its public address as it should be written; leaving the box empty removes the setting, so a study without a questionnaire is unchanged. It needs **server accounts** and a **Backend URL**: without them the schema check fails and a warning under Validation says which is missing (it also warns about an `http://` or localhost address). The questionnaire's own settings, and the backend's `ELIDDI_CORS_ORIGINS`, are not set here: see the ELiDDI_questionnaire README.
 
+### Login screen: welcome text and logo
+
+The General tab's **Login screen** box (`general.login`) puts a welcome text and a project logo on the diary's login screen, so Respondents can see whose study it is. It only matters when **server accounts** are on (a warning says so otherwise). Leave it empty and nothing is written, so existing configs are unchanged.
+
+- **Welcome text**: plain text, up to 600 characters. Addresses and formatting in it are shown as typed, never interpreted.
+- **Logo**: pick a PNG, JPEG, WebP or SVG file. The logo is stored inside the config as a base64 data URL, so it travels with the deploy and needs no hosting. A picture larger than 200 × 120 is shrunk to fit, and made smaller still (PNG first, then WebP or JPEG) if it would not fit; an image already small enough is kept as it is. An SVG is not resized: it is minified and must fit as it is (an SVG with a script in it is refused).
+- **Or a logo hosted at an https:// address**, for an image too big to upload. Every Respondent's browser then contacts that website when the login screen opens, and the logo disappears if the image is moved. Typing an address replaces an uploaded logo, and choosing a file replaces an address.
+- **Logo description (alt text)** is required with a logo; it is what a screen reader says.
+
+**Why the size is limited.** The whole config is sent to GitHub as one input of a `workflow_dispatch`, and GitHub refuses a dispatch whose inputs together exceed 65,535 characters (tested: 65,524 accepted, 65,525 rejected). A standard config already uses about 51,000, which leaves room for a logo of roughly 9 KB. The line above the Deploy button shows how much is left (the email address counts too), warns when it is nearly used, and Deploy refuses to send a config that is over. The upload picks the biggest picture that fits what is left.
+
 ### Link to a no-JavaScript version
 
 The General tab's **Link to a no-JavaScript version** box (`general.accessibility.generateHtmlFallback`) adds a link, on the diary page, to a simpler version for Respondents who cannot use JavaScript. That version is served by your ELiDDI backend, so ticking the box shows the **Backend URL** box and the schema check requires it; with no backend there is no no-JavaScript version. The link is left out when server accounts or a day restriction is on.

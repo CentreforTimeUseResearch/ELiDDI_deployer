@@ -357,3 +357,19 @@ button.add-btn {
 .deploy-status.invalid {
   color: var(--danger);
 }
+
+/* the login logo picked in the General tab */
+.logo-preview {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.logo-preview img {
+  max-width: 200px;
+  max-height: 120px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+}

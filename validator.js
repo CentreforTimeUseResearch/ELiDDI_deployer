@@ -1,7 +1,7 @@
 // Minimal draft-07 validator covering only the keywords config/config.schema.json
 // actually uses (type, required, properties, items/additionalItems, enum, pattern,
-// minLength, minItems, maxItems, uniqueItems, minimum, multipleOf,
-// additionalProperties: false, dependencies, $ref, allOf, not, anyOf, const, if/then/else). Not a general-purpose JSON
+// minLength, maxLength, minItems, maxItems, uniqueItems, minimum, multipleOf,
+// additionalProperties: false, dependencies, $ref, allOf, not, anyOf, oneOf, const, if/then/else). Not a general-purpose JSON
 // Schema engine - deliberately scoped to this one schema so the editor has no
 // runtime dependency on a library like ajv.
 export function validateConfig(schema, data) {
@@ -54,6 +54,21 @@ function validateNode(schema, data, path, root, errors) {
       errors.push({ path: path || '/', message: 'must match at least one of the allowed shapes' });
     }
   }
+  if (schema.oneOf) {
+    // matches when exactly one alternative has no errors (the login logo is a data URL or an https address)
+    const matching = schema.oneOf.filter((sub) => {
+      const probe = [];
+      validateNode(sub, data, path, root, probe);
+      return probe.length === 0;
+    });
+    if (matching.length !== 1 && data !== undefined) {
+      errors.push({
+        path: path || '/',
+        message:
+          matching.length === 0 ? 'must match one of the allowed shapes' : 'must match only one of the allowed shapes',
+      });
+    }
+  }
 
   if (data === undefined) {
     // presence is checked by the parent via `required`, not here
@@ -99,6 +114,10 @@ function validateNode(schema, data, path, root, errors) {
 
   if (schema.minLength !== undefined && typeof data === 'string' && data.length < schema.minLength) {
     errors.push({ path: path || '/', message: `must be at least ${schema.minLength} characters` });
+  }
+
+  if (schema.maxLength !== undefined && typeof data === 'string' && data.length > schema.maxLength) {
+    errors.push({ path: path || '/', message: `must be at most ${schema.maxLength} characters` });
   }
 
   if (schema.minItems !== undefined && Array.isArray(data) && data.length < schema.minItems) {
