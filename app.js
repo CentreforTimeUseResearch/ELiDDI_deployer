@@ -17,6 +17,22 @@ import {
 } from './serverAccounts.js';
 import { collectQuestionnaireWarnings, getQuestionnaireUrl, setQuestionnaireUrl } from './questionnaire.js';
 import {
+  ALT_MAX,
+  LOGO_FILE_TYPES,
+  WELCOME_MAX,
+  collectLoginWarnings,
+  dispatchProblem,
+  dispatchSummary,
+  getLogin,
+  getLogoSource,
+  logoBudget,
+  logoFileBytes,
+  setLogo,
+  setLogoAlt,
+  setWelcomeText,
+} from './loginBranding.js';
+import { logoFromFile } from './logoFile.js';
+import {
   DAY_RESTRICTION_BLOCKED,
   DAY_RESTRICTION_MODES,
   DEFAULT_WINDOW_HOURS,
@@ -152,6 +168,16 @@ function updateValidation() {
   renderSchemaResults();
   renderHtmlWarnings();
   updateAccountsDeployWarning();
+  updateDispatchSize();
+  updateLogoRoom();
+}
+
+// beside the Deploy button: GitHub refuses a deploy whose config is too big
+function updateDispatchSize() {
+  const el = document.getElementById('dispatch-size');
+  const summary = dispatchSummary(state.config, document.getElementById('researcher-email').value.trim());
+  el.textContent = summary.text;
+  el.className = summary.level === 'ok' ? 'hint' : summary.level === 'near' ? 'warning' : 'invalid';
 }
 
 // beside the Deploy button: publishing does not set up the backend
@@ -167,6 +193,7 @@ function renderHtmlWarnings() {
     ...collectHtmlWarnings(state.config),
     ...collectAccountsWarnings(state.config),
     ...collectQuestionnaireWarnings(state.config),
+    ...collectLoginWarnings(state.config, document.getElementById('researcher-email').value.trim()),
     ...collectDayRestrictionWarnings(state.config),
     ...collectHtmlFallbackWarnings(state.config),
   ];
@@ -233,6 +260,135 @@ function renderActivePanel() {
 }
 
 // ---- General tab ----
+
+// ---- Login screen branding (ELiDDI #358, #359) ----
+
+// what the last logo upload said, shown under the picker
+let logoNote = null; // { text, kind: 'valid' | 'invalid' }
+let logoPreviewEl = null;
+let logoRoomEl = null;
+
+function currentEmail() {
+  return document.getElementById('researcher-email').value.trim();
+}
+
+function updateLogoRoom() {
+  if (!logoRoomEl) return;
+  const budget = logoBudget(state.config, currentEmail());
+  logoRoomEl.textContent = `Room for an uploaded logo: up to ${budget.toLocaleString('en-GB')} characters once encoded, about a ${(logoFileBytes(budget) / 1024).toFixed(1)} KB image. A bigger picture is shrunk to fit; GitHub limits what a deploy can carry.`;
+}
+
+// the preview, the way the logo was chosen, and a button to remove it
+function refreshLogoPreview() {
+  if (!logoPreviewEl) return;
+  const { logo, logoAlt } = getLogin(state.config);
+  const source = getLogoSource(state.config);
+  logoPreviewEl.innerHTML = '';
+  if (logoNote) {
+    logoPreviewEl.append(h('p', { class: logoNote.kind === 'invalid' ? 'invalid' : 'valid' }, logoNote.text));
+  }
+  if (source === 'none') return;
+  logoPreviewEl.append(
+    h('div', { class: 'logo-preview' }, [
+      h('img', { src: logo, alt: logoAlt || 'Logo preview' }),
+      h('div', {}, [
+        h(
+          'p',
+          { class: 'hint' },
+          source === 'upload'
+            ? `Uploaded image, stored in the config (${logo.length.toLocaleString('en-GB')} characters).`
+            : 'Hosted at the address below. If it is moved or taken down the login screen loses its logo.'
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            onClick: () => {
+              setLogo(state.config.general, '');
+              logoNote = null;
+              onChange();
+              renderActivePanel();
+            },
+          },
+          'Remove logo'
+        ),
+      ]),
+    ])
+  );
+}
+
+async function chooseLogoFile(input) {
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  logoNote = { text: 'Preparing the logo…', kind: 'valid' };
+  refreshLogoPreview();
+  const result = await logoFromFile(file, logoBudget(state.config, currentEmail()));
+  if (result.ok) {
+    setLogo(state.config.general, result.url);
+    logoNote = { text: result.note, kind: 'valid' };
+  } else {
+    logoNote = { text: result.message, kind: 'invalid' };
+  }
+  onChange();
+  refreshLogoPreview();
+}
+
+// A welcome text and a logo for the login screen. Nothing set writes nothing,
+// so a study without them is exactly as before.
+function renderLoginBranding(g) {
+  const login = getLogin(state.config);
+  const source = getLogoSource(state.config);
+  const fileInputEl = h('input', { type: 'file', accept: LOGO_FILE_TYPES.join(',') });
+  fileInputEl.addEventListener('change', () => chooseLogoFile(fileInputEl));
+  logoPreviewEl = h('div', {});
+  logoRoomEl = h('small', { class: 'hint' });
+  const fieldset = h('fieldset', {}, [
+    h('legend', {}, 'Login screen'),
+    h(
+      'p',
+      { class: 'hint' },
+      'ELiDDI-specific extension. Words and a logo shown on the login screen, so Respondents can see whose study it is. The login screen only exists when server accounts are on. Leave everything empty to keep the plain login.'
+    ),
+    textAreaField('Welcome text', login.welcomeText, (v) => (setWelcomeText(g, v), onChange()), {
+      rows: 3,
+      hint: `Plain text, up to ${WELCOME_MAX} characters, shown above the login form. Web addresses and formatting are not interpreted. Leave empty for none.`,
+    }),
+    h('label', { class: 'field' }, [
+      h('span', { class: 'field-label' }, 'Logo (PNG, JPEG, WebP or SVG)'),
+      fileInputEl,
+      h(
+        'small',
+        { class: 'hint' },
+        'A picture larger than 200 × 120 is shrunk to fit, and made smaller still if the deploy would otherwise be too big for GitHub. An SVG is not resized: it must be small enough as it is. Choosing a file replaces the current logo.'
+      ),
+      logoRoomEl,
+    ]),
+    textField(
+      'Or a logo hosted at an https:// address',
+      source === 'url' ? login.logo : '',
+      (v) => {
+        setLogo(g, v);
+        logoNote = null;
+        onChange();
+        refreshLogoPreview();
+      },
+      {
+        type: 'url',
+        placeholder: 'https://your-organisation.org/logo.png',
+        hint: 'An alternative for a logo too big to upload. Every Respondent’s browser then contacts that website when the login screen opens, and the logo disappears if the image is moved or removed. Typing here replaces an uploaded logo.',
+      }
+    ),
+    textField('Logo description (alt text)', login.logoAlt, (v) => (setLogoAlt(g, v), onChange(), refreshLogoPreview()), {
+      placeholder: 'Mumtime study logo',
+      hint: `Read aloud to Respondents who cannot see the logo. Required when there is a logo, up to ${ALT_MAX} characters.`,
+    }),
+    logoPreviewEl,
+  ]);
+  refreshLogoPreview();
+  updateLogoRoom();
+  return fieldset;
+}
 
 // Limits which days a Respondent can fill in (ELiDDI epic #294). Mode "any" writes
 // nothing, so a config that predates this is unchanged.
@@ -359,6 +515,8 @@ function renderGeneralTab() {
       }),
     ])
   );
+
+  wrapper.append(renderLoginBranding(g));
 
   wrapper.append(renderDayRestriction(g));
 
@@ -775,6 +933,14 @@ async function deployToELiDDI() {
     return;
   }
 
+  // GitHub refuses a dispatch this big, so say so before asking anything else
+  const researcherEmail = document.getElementById('researcher-email').value.trim();
+  const sizeProblem = dispatchProblem(state.config, researcherEmail);
+  if (sizeProblem) {
+    setDeployStatus(sizeProblem, 'invalid');
+    return;
+  }
+
   if (isServerAccountsOn(state.config) && !confirm(`${ACCOUNTS_DEPLOY_WARNING}\n\nDeploy anyway?`)) return;
 
   const errors = currentValidationErrors();
@@ -787,7 +953,6 @@ async function deployToELiDDI() {
 
   setDeployStatus('Dispatching…');
   const dispatchUrl = `https://api.github.com/repos/${ELIDDI_OWNER}/${ELIDDI_REPO}/actions/workflows/deploy.yml/dispatches`;
-  const researcherEmail = document.getElementById('researcher-email').value.trim();
 
   try {
     const res = await fetch(dispatchUrl, {
@@ -818,6 +983,11 @@ async function deployToELiDDI() {
 }
 
 document.getElementById('deploy-btn').addEventListener('click', deployToELiDDI);
+// the email is part of what GitHub counts
+document.getElementById('researcher-email').addEventListener('input', () => {
+  updateDispatchSize();
+  updateLogoRoom();
+});
 
 // ---- Boot ----
 

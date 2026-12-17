@@ -115,3 +115,28 @@ test('allOf does not stop the node own keywords from applying', () => {
   assert.deepEqual(validateConfig(s, {}), [{ path: '/mode', message: 'is required' }]);
   assert.equal(validateConfig(s, { mode: 'c' }).length, 1);
 });
+
+test('maxLength limits a string', () => {
+  const s = { type: 'string', maxLength: 3 };
+  assert.deepEqual(validateConfig(s, 'abc'), []);
+  assert.deepEqual(validateConfig(s, 'abcd'), [{ path: '/', message: 'must be at most 3 characters' }]);
+});
+
+test('oneOf needs exactly one alternative to match', () => {
+  const s = { oneOf: [{ type: 'string', pattern: '^a' }, { type: 'string', pattern: 'z$' }] };
+  assert.deepEqual(validateConfig(s, 'ab'), []);
+  assert.deepEqual(validateConfig(s, 'xz'), []);
+  assert.deepEqual(validateConfig(s, 'xy'), [{ path: '/', message: 'must match one of the allowed shapes' }]);
+  assert.deepEqual(validateConfig(s, 'az'), [{ path: '/', message: 'must match only one of the allowed shapes' }]);
+  assert.equal(validateConfig(s, 5).length, 1);
+});
+
+test('oneOf works on a property, and a missing property is left to required', () => {
+  const s = { type: 'object', properties: { logo: { oneOf: [{ type: 'string', maxLength: 2 }, { type: 'number' }] } } };
+  assert.deepEqual(validateConfig(s, {}), []);
+  assert.deepEqual(validateConfig(s, { logo: 'ab' }), []);
+  assert.deepEqual(validateConfig(s, { logo: 7 }), []);
+  assert.deepEqual(validateConfig(s, { logo: 'abc' }), [
+    { path: '/logo', message: 'must match one of the allowed shapes' },
+  ]);
+});
