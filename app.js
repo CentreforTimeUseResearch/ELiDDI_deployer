@@ -33,6 +33,14 @@ import {
 } from './loginBranding.js';
 import { logoFromFile } from './logoFile.js';
 import {
+  collectDiaryDaysWarnings,
+  getDiaryDays,
+  getRedirectAfterDay,
+  redirectAfterDayOptions,
+  setDiaryDays,
+  setRedirectAfterDay,
+} from './diaryDays.js';
+import {
   DAY_RESTRICTION_BLOCKED,
   DAY_RESTRICTION_MODES,
   DEFAULT_WINDOW_HOURS,
@@ -195,6 +203,7 @@ function renderHtmlWarnings() {
     ...collectQuestionnaireWarnings(state.config),
     ...collectLoginWarnings(state.config, document.getElementById('researcher-email').value.trim()),
     ...collectDayRestrictionWarnings(state.config),
+    ...collectDiaryDaysWarnings(state.config),
     ...collectHtmlFallbackWarnings(state.config),
   ];
   if (warnings.length === 0) return;
@@ -390,6 +399,28 @@ function renderLoginBranding(g) {
   return fieldset;
 }
 
+// How many days the study collects, and where a Respondent goes after each submitted day
+// (ELiDDI epic #528). Neither writes anything at its default, so a config that predates them
+// is unchanged.
+function renderAfterDay(g) {
+  return h('fieldset', {}, [
+    h('legend', {}, 'Days and what happens after each'),
+    numberField('Diary days', getDiaryDays(state.config), (v) => (setDiaryDays(g, v), onChange()), {
+      step: 1,
+      hint: 'ELiDDI-specific extension. How many days you collect from each Respondent: the N in "completed 1 of N days". Empty or 2 is the default. It only counts: it does not choose which days can be filled in. A day restriction (fixed days, or a weekday and a weekend day) is always two days, so use "No limit" above for a longer study.',
+    }),
+    selectField(
+      'After each submitted day',
+      getRedirectAfterDay(state.config),
+      redirectAfterDayOptions(state.config),
+      (v) => (setRedirectAfterDay(g, v), onChange()),
+      {
+        hint: 'ELiDDI-specific extension. "As before" sends the Respondent to the Primary redirect URL, unchanged. The diary’s own thank-you page says how many days are done and, while some are left, leads back to the diary. The link-back choice adds the diary’s address to the Primary redirect URL as ?return=, so a survey there can send the Respondent back. The questionnaire choice appears once the study has a Questionnaire URL and server accounts; the Respondent arrives already logged in, as at the start of the diary.',
+      }
+    ),
+  ]);
+}
+
 // Limits which days a Respondent can fill in (ELiDDI epic #294). Mode "any" writes
 // nothing, so a config that predates this is unchanged.
 function renderDayRestriction(g) {
@@ -472,7 +503,10 @@ function renderGeneralTab() {
       textField(
         'Primary redirect URL',
         g.primary_redirect_url,
-        (v) => ((g.primary_redirect_url = v), onChange())
+        (v) => ((g.primary_redirect_url = v), onChange()),
+        {
+          hint: 'Where a Respondent goes after each submitted day when "After each submitted day" below says to go to this address. Not used while the diary shows its own thank-you page.',
+        }
       ),
       textField(
         'Submit completed diary URL',
@@ -519,6 +553,8 @@ function renderGeneralTab() {
   wrapper.append(renderLoginBranding(g));
 
   wrapper.append(renderDayRestriction(g));
+
+  wrapper.append(renderAfterDay(g));
 
   wrapper.append(
     h('fieldset', {}, [
