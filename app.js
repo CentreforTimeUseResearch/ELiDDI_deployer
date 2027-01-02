@@ -441,7 +441,7 @@ function renderDayRestriction(g) {
         rerender();
       },
       {
-        hint: 'ELiDDI-specific extension. No limit is the default. Any limit turns the no-JavaScript HTML form off, because a plain form cannot limit which days are filled in.',
+        hint: 'ELiDDI-specific extension. No limit is the default. Any limit leaves out the link to the no-JavaScript version (HTML fallback), because a plain form cannot limit which days are filled in.',
       }
     ),
     mode === 'weekday_weekend'
@@ -520,6 +520,21 @@ function renderGeneralTab() {
     ])
   );
 
+  // the address is needed by server accounts and by the HTML fallback (Accessibility),
+  // so it has its own box, shown only while either is on, rather than sitting under one of them
+  if (needsBackendUrl(state.config)) {
+    wrapper.append(
+      h('fieldset', {}, [
+        h('legend', {}, 'Backend'),
+        textField('Backend URL', g.backend_url, (v) => ((g.backend_url = v.trim()), onChange()), {
+          type: 'url',
+          placeholder: 'https://diary.example.org',
+          hint: 'Base address of your ELiDDI backend, starting with https:// (a path is allowed, a trailing slash does not matter). Needed for server accounts and for the HTML fallback.',
+        }),
+      ])
+    );
+  }
+
   wrapper.append(
     h('fieldset', {}, [
       h('legend', {}, 'Server accounts'),
@@ -535,13 +550,6 @@ function renderGeneralTab() {
           hint: 'ELiDDI-specific extension. A Respondent can start a diary on one device and finish it on another, with the diary kept on an ELiDDI backend server. Off by default: the diary then lives only in the Respondent’s browser. You must have a correctly configured backend; see the ELiDDI_backend repository.',
         }
       ),
-      needsBackendUrl(state.config)
-        ? textField('Backend URL', g.backend_url, (v) => ((g.backend_url = v.trim()), onChange()), {
-            type: 'url',
-            placeholder: 'https://diary.example.org',
-            hint: 'Base address of your ELiDDI backend, starting with https:// (a path is allowed, a trailing slash does not matter). Needed for server accounts and for the HTML fallback.',
-          })
-        : null,
       textField('Questionnaire URL', getQuestionnaireUrl(state.config), (v) => (setQuestionnaireUrl(g, v), onChange()), {
         type: 'url',
         placeholder: 'https://your-organisation.github.io/ELiDDI_questionnaire/',
